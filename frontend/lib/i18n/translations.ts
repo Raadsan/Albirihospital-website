@@ -6,6 +6,17 @@ type Translation = {
 }
 
 export const translations: Record<string, Translation> = {
+  "View all departments": { so: "Eeg dhammaan waaxyaha", ar: "عرض جميع الأقسام" },
+  "Comfortable wards and 24/7 nursing care.": { so: "Qolal raaxo leh iyo kalkaalin 24/7 ah.", ar: "أجنحة مريحة ورعاية تمريضية على مدار الساعة." },
+  "Consultations, diagnosis and same-day care.": { so: "La-talin, baaritaan iyo daryeel isla maalintaas ah.", ar: "استشارات وتشخيص ورعاية في اليوم نفسه." },
+  "Modern operating rooms and surgical teams.": { so: "Qolal qalliin oo casri ah iyo kooxo qalliin.", ar: "غرف عمليات حديثة وفرق جراحية متخصصة." },
+  "Expert care across key medical specialties.": { so: "Daryeel khabiir oo takhasusyada muhiimka ah.", ar: "رعاية متخصصة في أهم التخصصات الطبية." },
+  "Care for mothers and newborn babies.": { so: "Daryeelka hooyooyinka iyo dhallaanka cusub.", ar: "رعاية للأمهات والأطفال حديثي الولادة." },
+  "Safe medicines and pharmacist support.": { so: "Daawooyin ammaan ah iyo taageero farmashiye.", ar: "أدوية آمنة ودعم من الصيادلة." },
+  "Reliable testing and timely results.": { so: "Baaritaanno lagu kalsoonaan karo iyo natiijooyin degdeg ah.", ar: "فحوصات موثوقة ونتائج في الوقت المناسب." },
+  "Digital X-ray and diagnostic imaging.": { so: "Raajo dijitaal ah iyo sawir-baaritaan caafimaad.", ar: "أشعة سينية رقمية وتصوير تشخيصي." },
+  "Doctor consulting with a patient": { so: "Dhakhtar la tashanaya bukaan", ar: "طبيب يستشير مريضاً" },
+  "Trusted care, experienced specialists.": { so: "Daryeel lagu kalsoon yahay, takhasusleyaal khibrad leh.", ar: "رعاية موثوقة ومتخصصون ذوو خبرة." },
   English: { so: "Ingiriisi", ar: "الإنجليزية" },
   Somali: { so: "Soomaali", ar: "الصومالية" },
   Arabic: { so: "Carabi", ar: "العربية" },
