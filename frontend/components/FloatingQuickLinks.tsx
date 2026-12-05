@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useRef, useState, type MouseEvent } from "react"
 import Link from "next/link"
 import { CalendarDays, Stethoscope } from "lucide-react"
 import { useLanguage } from "@/components/language-provider"
@@ -21,29 +22,88 @@ const links = [
 
 export function FloatingQuickLinks() {
     const { t } = useLanguage()
+    const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false)
+    const whatsappRef = useRef<HTMLAnchorElement>(null)
+    const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+    useEffect(() => {
+        if (!isWhatsAppOpen) return
+
+        const handlePointerDown = (event: PointerEvent) => {
+            if (whatsappRef.current && !whatsappRef.current.contains(event.target as Node)) {
+                setIsWhatsAppOpen(false)
+            }
+        }
+
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                setIsWhatsAppOpen(false)
+            }
+        }
+
+        document.addEventListener("pointerdown", handlePointerDown)
+        document.addEventListener("keydown", handleKeyDown)
+
+        return () => {
+            document.removeEventListener("pointerdown", handlePointerDown)
+            document.removeEventListener("keydown", handleKeyDown)
+        }
+    }, [isWhatsAppOpen])
+
+    useEffect(() => {
+        return () => {
+            if (closeTimerRef.current) {
+                clearTimeout(closeTimerRef.current)
+            }
+        }
+    }, [])
+
+    const handleWhatsAppClick = (event: MouseEvent<HTMLAnchorElement>) => {
+        if (!isWhatsAppOpen) {
+            event.preventDefault()
+            setIsWhatsAppOpen(true)
+            return
+        }
+
+        if (closeTimerRef.current) {
+            clearTimeout(closeTimerRef.current)
+        }
+        closeTimerRef.current = setTimeout(() => {
+            setIsWhatsAppOpen(false)
+            closeTimerRef.current = null
+        }, 200)
+    }
 
     return (
         <nav aria-label={t("Quick links")} dir="ltr" className={styles.rail}>
-            {links.map(({ label, href, icon: Icon, color, external }) => (
-                <Link
-                    key={href}
-                    href={href}
-                    prefetch={false}
-                    target={external ? "_blank" : undefined}
-                    rel={external ? "noopener noreferrer" : undefined}
-                    aria-label={t(label)}
-                    className={`${styles.action} ${styles[color]}`}
-                >
-                    <span aria-hidden="true" className={styles.icon}>
-                        <Icon />
-                    </span>
-                    <span aria-hidden="true" className={styles.label}>
-                        <span className={styles.labelClip}>
-                            <span dir="auto" className={styles.labelText}>{t(label)}</span>
+            {links.map(({ label, href, icon: Icon, color, external }) => {
+                const isWhatsApp = color === "whatsapp"
+
+                return (
+                    <Link
+                        key={href}
+                        ref={isWhatsApp ? whatsappRef : undefined}
+                        href={href}
+                        prefetch={false}
+                        target={external ? "_blank" : undefined}
+                        rel={external ? "noopener noreferrer" : undefined}
+                        aria-label={isWhatsApp && isWhatsAppOpen ? t("Chat on WhatsApp") : t(label)}
+                        aria-expanded={isWhatsApp ? isWhatsAppOpen : undefined}
+                        data-open={isWhatsApp ? (isWhatsAppOpen ? "true" : "false") : undefined}
+                        onClick={isWhatsApp ? handleWhatsAppClick : undefined}
+                        className={`${styles.action} ${styles[color]}`}
+                    >
+                        <span aria-hidden="true" className={styles.icon}>
+                            <Icon />
                         </span>
-                    </span>
-                </Link>
-            ))}
+                        <span aria-hidden="true" className={styles.label}>
+                            <span className={styles.labelClip}>
+                                <span dir="auto" className={styles.labelText}>{t(label)}</span>
+                            </span>
+                        </span>
+                    </Link>
+                )
+            })}
         </nav>
     )
 }
