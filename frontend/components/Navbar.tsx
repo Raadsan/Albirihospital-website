@@ -5,6 +5,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import {
+  ArrowUpRight,
   Baby,
   BedDouble,
   CalendarDays,
@@ -125,6 +126,11 @@ export function Navbar() {
     setDepartmentsOpen(true)
   }, [cancelClose])
 
+  const closeDepartments = React.useCallback(() => {
+    cancelClose()
+    setDepartmentsOpen(false)
+  }, [cancelClose])
+
   const scheduleClose = React.useCallback(() => {
     cancelClose()
     closeTimerRef.current = setTimeout(() => setDepartmentsOpen(false), 140)
@@ -133,12 +139,12 @@ export function Navbar() {
   React.useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
       if (!navbarRef.current?.contains(event.target as Node)) {
-        setDepartmentsOpen(false)
+        closeDepartments()
       }
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setDepartmentsOpen(false)
+      if (event.key === "Escape") closeDepartments()
     }
 
     document.addEventListener("pointerdown", handlePointerDown)
@@ -149,7 +155,7 @@ export function Navbar() {
       document.removeEventListener("pointerdown", handlePointerDown)
       document.removeEventListener("keydown", handleKeyDown)
     }
-  }, [cancelClose])
+  }, [cancelClose, closeDepartments])
 
   return (
     <motion.div
@@ -179,7 +185,7 @@ export function Navbar() {
           <NavigationMenu>
           <NavigationMenuList className="gap-2">
             {/* Home */}
-            <NavigationMenuItem>
+            <NavigationMenuItem onFocus={closeDepartments}>
               <NavigationMenuLink
                 render={<Link href="/" />}
                 className={cn(navigationMenuTriggerStyle(), "bg-transparent text-zinc-800 font-medium hover:bg-blue-50 hover:text-[#1e40af] focus:bg-blue-50 focus:text-[#1e40af] data-[active]:bg-blue-50 data-[state=open]:bg-blue-50")}
@@ -189,7 +195,7 @@ export function Navbar() {
             </NavigationMenuItem>
 
             {/* About */}
-            <NavigationMenuItem onPointerEnter={() => setDepartmentsOpen(false)}>
+            <NavigationMenuItem onPointerEnter={closeDepartments} onFocus={closeDepartments}>
               <NavigationMenuTrigger className="bg-transparent text-zinc-800 font-medium hover:bg-blue-50 hover:text-[#1e40af] focus:bg-blue-50 focus:text-[#1e40af] data-[active]:bg-blue-50 data-[state=open]:bg-blue-50">{t("About")}</NavigationMenuTrigger>
               <NavigationMenuContent>
                 <ul className="grid w-[200px] gap-3 p-4">
@@ -201,7 +207,7 @@ export function Navbar() {
             </NavigationMenuItem>
 
             {/* Services */}
-            <NavigationMenuItem onPointerEnter={() => setDepartmentsOpen(false)}>
+            <NavigationMenuItem onPointerEnter={closeDepartments} onFocus={closeDepartments}>
               <NavigationMenuTrigger className="bg-transparent text-zinc-800 font-medium hover:bg-blue-50 hover:text-[#1e40af] focus:bg-blue-50 focus:text-[#1e40af] data-[active]:bg-blue-50 data-[state=open]:bg-blue-50">{t("Services")}</NavigationMenuTrigger>
               <NavigationMenuContent>
                 <ul className="grid w-[200px] gap-3 p-4">
@@ -238,7 +244,7 @@ export function Navbar() {
             </NavigationMenuItem>
 
             {/* News & Blogs */}
-            <NavigationMenuItem>
+            <NavigationMenuItem onFocus={closeDepartments}>
               <NavigationMenuLink
                 render={<Link href="/news" />}
                 className={cn(navigationMenuTriggerStyle(), "bg-transparent text-zinc-800 font-medium hover:bg-blue-50 hover:text-[#1e40af] focus:bg-blue-50 focus:text-[#1e40af] data-[active]:bg-blue-50 data-[state=open]:bg-blue-50")}
@@ -248,7 +254,7 @@ export function Navbar() {
             </NavigationMenuItem>
 
             {/* Contact Us */}
-            <NavigationMenuItem>
+            <NavigationMenuItem onFocus={closeDepartments}>
               <NavigationMenuLink
                 render={<Link href="/contact" />}
                 className={cn(navigationMenuTriggerStyle(), "bg-transparent text-zinc-800 font-medium hover:bg-blue-50 hover:text-[#1e40af] focus:bg-blue-50 focus:text-[#1e40af] data-[active]:bg-blue-50 data-[state=open]:bg-blue-50")}
@@ -262,7 +268,7 @@ export function Navbar() {
 
         {/* Right Actions & Mobile Menu */}
         <div className="flex flex-1 justify-end items-center gap-4">
-          <div className="hidden sm:block">
+          <div className="hidden sm:block" onFocus={closeDepartments}>
             <Link href="/appointment">
               <Button className="rounded-full bg-[#10b981] text-white hover:bg-[#1E40AF] font-semibold text-base px-8 py-6 shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300">
                 {t("Appointment")}
@@ -349,18 +355,27 @@ export function Navbar() {
         </div>
       </div>
 
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {departmentsOpen && (
           <div className="pointer-events-none absolute inset-x-0 top-full px-4 pt-3 md:px-8">
             <motion.div
               id="departments-mega-menu"
-              initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -14, scale: 0.985 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.99 }}
-              transition={{ duration: shouldReduceMotion ? 0.12 : 0.28, ease: [0.22, 1, 0.36, 1] }}
+              initial={
+                shouldReduceMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, y: -16, scale: 0.985, clipPath: "inset(0 0 100% 0 round 1rem)" }
+              }
+              animate={{ opacity: 1, y: 0, scale: 1, clipPath: "inset(0 0 0% 0 round 1rem)" }}
+              exit={
+                shouldReduceMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, y: -10, scale: 0.99, clipPath: "inset(0 0 100% 0 round 1rem)" }
+              }
+              transition={{ duration: shouldReduceMotion ? 0.1 : 0.36, ease: [0.16, 1, 0.3, 1] }}
+              style={{ transformOrigin: "top center" }}
               onPointerEnter={cancelClose}
               onPointerLeave={scheduleClose}
-              className="pointer-events-auto mx-auto grid max-w-7xl grid-cols-[minmax(0,1.6fr)_minmax(19rem,0.9fr)] gap-4 overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-4 shadow-[0_24px_70px_-24px_rgba(15,23,42,0.45)]"
+              className="pointer-events-auto mx-auto grid max-w-7xl grid-cols-[minmax(0,1.6fr)_minmax(19rem,0.9fr)] gap-4 overflow-hidden rounded-2xl border border-white/80 bg-white/95 p-4 shadow-[0_24px_70px_-24px_rgba(15,23,42,0.45)] backdrop-blur-xl"
             >
               <div className="rounded-xl border border-slate-200 bg-white px-5 py-2">
                 <div className="grid grid-cols-2">
@@ -368,29 +383,43 @@ export function Navbar() {
                     const Icon = item.icon
 
                     return (
-                      <Link
+                      <motion.div
                         key={item.title}
-                        href={item.href}
-                        onClick={() => setDepartmentsOpen(false)}
+                        initial={shouldReduceMotion ? false : { opacity: 0, y: -8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{
+                          duration: shouldReduceMotion ? 0 : 0.28,
+                          delay: shouldReduceMotion ? 0 : 0.06 + index * 0.025,
+                          ease: [0.16, 1, 0.3, 1],
+                        }}
                         className={cn(
-                          "group grid min-w-0 grid-cols-[3rem_minmax(0,1fr)] items-center gap-3 px-3 py-5 outline-none transition-colors hover:bg-slate-50 focus-visible:bg-blue-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1e40af]",
                           index % 2 === 0 && "border-e border-slate-200 pe-6",
                           index % 2 === 1 && "ps-6",
                           index < departmentsItems.length - 2 && "border-b border-slate-200",
                         )}
                       >
-                        <span className="flex size-11 items-center justify-center rounded-xl bg-slate-100 text-slate-600 transition-colors duration-300 group-hover:bg-[#1e40af] group-hover:text-white">
-                          <Icon aria-hidden="true" className="size-5" strokeWidth={1.8} />
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block truncate text-[15px] font-semibold text-slate-900 transition-colors group-hover:text-[#1e40af]">
-                            {t(item.title)}
+                        <Link
+                          href={item.href}
+                          onClick={closeDepartments}
+                          className="group grid min-w-0 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-3 py-5 outline-none transition-colors duration-300 hover:bg-slate-50 focus-visible:bg-blue-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1e40af]"
+                        >
+                          <span className="flex size-11 items-center justify-center rounded-xl bg-slate-100 text-slate-600 transition-all duration-300 group-hover:-translate-y-0.5 group-hover:bg-[#1e40af] group-hover:text-white">
+                            <Icon aria-hidden="true" className="size-5" strokeWidth={1.8} />
                           </span>
-                          <span className="mt-1 block truncate text-sm text-slate-500">
-                            {t(item.description)}
+                          <span className="min-w-0">
+                            <span className="block text-[15px] font-semibold text-slate-900 transition-colors group-hover:text-[#1e40af]">
+                              {t(item.title)}
+                            </span>
+                            <span className="mt-1 block line-clamp-2 text-sm leading-snug text-slate-500">
+                              {t(item.description)}
+                            </span>
                           </span>
-                        </span>
-                      </Link>
+                          <ArrowUpRight
+                            aria-hidden="true"
+                            className="size-4 -translate-x-1 text-slate-300 opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:text-[#1e40af] group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:text-[#1e40af] group-focus-visible:opacity-100"
+                          />
+                        </Link>
+                      </motion.div>
                     )
                   })}
                 </div>
@@ -398,7 +427,7 @@ export function Navbar() {
                 <div className="flex justify-end border-t border-slate-200 px-3 py-3">
                   <Link
                     href="/departments"
-                    onClick={() => setDepartmentsOpen(false)}
+                    onClick={closeDepartments}
                     className="rounded-lg px-3 py-2 text-sm font-semibold text-[#1e40af] outline-none transition-colors hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-[#1e40af]"
                   >
                     {t("View all departments")}
@@ -421,7 +450,7 @@ export function Navbar() {
                   </p>
                   <Link
                     href="/appointment"
-                    onClick={() => setDepartmentsOpen(false)}
+                    onClick={closeDepartments}
                     className="mt-5 inline-flex items-center gap-3 rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-900 outline-none transition-all hover:bg-[#c3f0db] focus-visible:ring-3 focus-visible:ring-white/70"
                   >
                     <CalendarDays aria-hidden="true" className="size-4 text-[#1e40af]" />
