@@ -1,7 +1,8 @@
 "use client"
 
-import { FormEvent, useEffect, useId, useRef, useState } from "react"
+import { Fragment, FormEvent, ReactNode, useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
+import axios from "axios"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import {
   Bot,
@@ -9,11 +10,13 @@ import {
   ExternalLink,
   MessageCircleMore,
   PhoneCall,
+  RotateCcw,
   Send,
   Sparkles,
   X,
 } from "lucide-react"
 
+import api from "@/app/api/api"
 import { useLanguage } from "@/components/language-provider"
 import type { Language } from "@/lib/i18n/translations"
 
@@ -34,17 +37,7 @@ type ChatMessage = {
   role: "assistant" | "user"
   content: string
   action?: ChatAction
-}
-
-type SupportIntent = {
-  keywords: string[]
-  answer: LocalizedText
-  action?: {
-    label: LocalizedText
-    href: string
-    kind: ChatAction["kind"]
-    external?: boolean
-  }
+  isError?: boolean
 }
 
 const copy: Record<
@@ -52,14 +45,18 @@ const copy: Record<
   {
     openLabel: string
     closeLabel: string
+    resetLabel: string
     title: string
     status: string
+    thinking: string
     welcome: string
     prompt: string
     placeholder: string
     send: string
     disclaimer: string
-    fallback: string
+    fallbackError: string
+    emergencyFallback: string
+    emergencyLabel: string
     whatsappLabel: string
     whatsappPrefix: string
   }
@@ -67,54 +64,93 @@ const copy: Record<
   en: {
     openLabel: "Open Albirri AI support",
     closeLabel: "Close support chat",
+    resetLabel: "Start new chat",
     title: "Albirri Assistant",
     status: "AI Support · Online",
+    thinking: "Albirri Assistant is typing...",
     welcome:
-      "Hi! I can help with appointments, services, doctors, directions, and emergency contacts. How can I help you?",
+      "Hi! I’m Albirri Assistant. Ask me anything about our doctors, departments, health checkup packages & prices, appointments, branches, news, or emergency care.",
     prompt: "Common questions",
     placeholder: "Type your question...",
     send: "Send message",
-    disclaimer: "General support only · Emergency: 4446",
-    fallback:
-      "I’m sorry, I didn’t fully understand that question. Please send it to our hospital team on WhatsApp for direct help.",
+    disclaimer: "General hospital info only · Emergency: 4446",
+    fallbackError:
+      "I’m having trouble connecting right now. Please try again shortly or reach our team directly on WhatsApp.",
+    emergencyFallback:
+      `For urgent medical help or an ambulance, please call ${EMERGENCY_NUMBER} right now. Albirri Hospital’s emergency department is open 24/7.`,
+    emergencyLabel: `Call emergency ${EMERGENCY_NUMBER}`,
     whatsappLabel: "Ask on WhatsApp",
     whatsappPrefix: "Hello Albirri Hospital, I need help with this question: ",
   },
   so: {
     openLabel: "Fur taageerada AI ee Albirri",
     closeLabel: "Xir wada hadalka taageerada",
+    resetLabel: "Bilow sheeko cusub",
     title: "Kaaliyaha Albirri",
     status: "Taageero AI · Online",
+    thinking: "Kaaliyaha Albirri wuu kuu qorayaa...",
     welcome:
-      "Salaan! Waxaan kaa caawin karaa ballamaha, adeegyada, dhakhaatiirta, goobta iyo gurmadka. Maxaan kaa caawiyaa?",
+      "Salaan! Waxaan ahay Kaaliyaha Albirri. I weydii wax kasta oo ku saabsan dhakhaatiirta, waaxyaha, xirmooyinka baaritaanka & qiimaha, ballamaha, xarumaha, wararka, ama gurmadka.",
     prompt: "Su’aalaha caanka ah",
     placeholder: "Qor su’aashaada...",
     send: "Dir fariinta",
     disclaimer: "Macluumaad guud oo keliya · Gurmad: 4446",
-    fallback:
-      "Waan ka xumahay, su’aashaas si fiican uma fahmin. Fadlan kooxda isbitaalka si toos ah ugala hadal WhatsApp.",
+    fallbackError:
+      "Hadda waxaa jirta dhibaato xagga xiriirka ah. Fadlan waxyar kadib mar kale isku day ama si toos ah ugala hadal kooxdayada WhatsApp.",
+    emergencyFallback:
+      `Gargaar caafimaad oo degdeg ah ama ambalaas, hadda wac ${EMERGENCY_NUMBER}. Waaxda gurmadka ee Isbitaalka Albirri waxay furan tahay 24/7.`,
+    emergencyLabel: `Wac gurmadka ${EMERGENCY_NUMBER}`,
     whatsappLabel: "Ku weydii WhatsApp",
     whatsappPrefix: "Salaan Albirri Hospital, waxaan caawimaad ka rabaa su’aashan: ",
   },
   ar: {
     openLabel: "افتح دعم البِرّي الذكي",
     closeLabel: "إغلاق محادثة الدعم",
+    resetLabel: "بدء محادثة جديدة",
     title: "مساعد البِرّي",
     status: "دعم ذكي · متصل",
+    thinking: "مساعد البِرّي يكتب...",
     welcome:
-      "مرحباً! يمكنني مساعدتك في المواعيد والخدمات والأطباء والموقع وأرقام الطوارئ. كيف يمكنني مساعدتك؟",
+      "مرحباً! أنا مساعد البِرّي. اسألني أي شيء عن الأطباء والأقسام وباقات الفحص الطبي وأسعارها والمواعيد والفروع والأخبار أو الطوارئ.",
     prompt: "أسئلة شائعة",
     placeholder: "اكتب سؤالك...",
     send: "إرسال الرسالة",
     disclaimer: "معلومات عامة فقط · الطوارئ: 4446",
-    fallback:
-      "عذراً، لم أفهم سؤالك بالكامل. يرجى إرساله إلى فريق المستشفى عبر واتساب للحصول على مساعدة مباشرة.",
+    fallbackError:
+      "أواجه مشكلة في الاتصال حالياً. يرجى المحاولة مرة أخرى بعد قليل أو التواصل مباشرة مع فريقنا عبر واتساب.",
+    emergencyFallback:
+      `للمساعدة الطبية العاجلة أو سيارة الإسعاف، اتصل الآن بالرقم ${EMERGENCY_NUMBER}. قسم الطوارئ في مستشفى البِرّي مفتوح على مدار الساعة.`,
+    emergencyLabel: `اتصل بالطوارئ ${EMERGENCY_NUMBER}`,
     whatsappLabel: "اسأل عبر واتساب",
     whatsappPrefix: "مرحباً مستشفى البِرّي، أحتاج إلى مساعدة بخصوص هذا السؤال: ",
   },
 }
 
 const quickQuestions: Array<{ label: LocalizedText; query: LocalizedText }> = [
+  {
+    label: {
+      en: "Our doctors",
+      so: "Dhakhaatiirteena",
+      ar: "أطباؤنا",
+    },
+    query: {
+      en: "Which doctors are available at Albirri Hospital?",
+      so: "Dhakhaatiirtee ayaa joogta Isbitaalka Albirri?",
+      ar: "ما هم الأطباء المتاحون في مستشفى البِرّي؟",
+    },
+  },
+  {
+    label: {
+      en: "Checkup packages",
+      so: "Xirmooyinka baaritaanka",
+      ar: "باقات الفحص الطبي",
+    },
+    query: {
+      en: "What health checkup packages and prices do you offer?",
+      so: "Xirmooyin baaritaan caafimaad oo noocee ah iyo qiimahooda ayaad bixisaan?",
+      ar: "ما باقات الفحص الطبي وأسعارها لديكم؟",
+    },
+  },
   {
     label: {
       en: "Book an appointment",
@@ -129,452 +165,42 @@ const quickQuestions: Array<{ label: LocalizedText; query: LocalizedText }> = [
   },
   {
     label: {
-      en: "Hospital services",
-      so: "Adeegyada isbitaalka",
-      ar: "خدمات المستشفى",
+      en: "Locations & emergency",
+      so: "Goobaha & gurmadka",
+      ar: "المواقع والطوارئ",
     },
     query: {
-      en: "What services does the hospital provide?",
-      so: "Adeegyo noocee ah ayuu isbitaalku bixiyaa?",
-      ar: "ما الخدمات التي يقدمها المستشفى؟",
-    },
-  },
-  {
-    label: {
-      en: "Emergency help",
-      so: "Gargaar degdeg ah",
-      ar: "مساعدة طارئة",
-    },
-    query: {
-      en: "How do I contact emergency care?",
-      so: "Sideen ula xiriiraa gurmadka?",
-      ar: "كيف أتواصل مع قسم الطوارئ؟",
-    },
-  },
-  {
-    label: {
-      en: "Hospital location",
-      so: "Goobta isbitaalka",
-      ar: "موقع المستشفى",
-    },
-    query: {
-      en: "Where is Albirri Hospital located?",
-      so: "Xaggee ayuu ku yaal Isbitaalka Albirri?",
-      ar: "أين يقع مستشفى البِرّي؟",
+      en: "Where is Albirri Hospital located and what is the emergency number?",
+      so: "Xaggee ku yaallaan xarumaha Isbitaalka Albirri waana maxay lambarka gurmadku?",
+      ar: "أين تقع فروع مستشفى البِرّي وما رقم الطوارئ؟",
     },
   },
 ]
 
-const intents: SupportIntent[] = [
-  {
-    keywords: [
-      "emergency",
-      "urgent",
-      "ambulance",
-      "accident",
-      "bleeding",
-      "unconscious",
-      "gurmad",
-      "degdeg",
-      "ambalaas",
-      "shil",
-      "dhiig bax",
-      "miyir dabool",
-      "طوارئ",
-      "اسعاف",
-      "إسعاف",
-      "حادث",
-      "عاجل",
-    ],
-    answer: {
-      en: `For urgent medical help or an ambulance, call ${EMERGENCY_NUMBER} now. Albirri Hospital’s emergency service is available 24/7.`,
-      so: `Gargaar caafimaad oo degdeg ah ama ambalaas, hadda wac ${EMERGENCY_NUMBER}. Gurmadka Isbitaalka Albirri wuxuu shaqeeyaa 24/7.`,
-      ar: `للمساعدة الطبية العاجلة أو سيارة الإسعاف، اتصل الآن بالرقم ${EMERGENCY_NUMBER}. قسم الطوارئ في مستشفى البِرّي متاح على مدار الساعة.`,
-    },
-    action: {
-      label: {
-        en: `Call emergency ${EMERGENCY_NUMBER}`,
-        so: `Wac gurmadka ${EMERGENCY_NUMBER}`,
-        ar: `اتصل بالطوارئ ${EMERGENCY_NUMBER}`,
-      },
-      href: `tel:${EMERGENCY_NUMBER}`,
-      kind: "emergency",
-    },
-  },
-  {
-    keywords: [
-      "appointment",
-      "book",
-      "booking",
-      "schedule",
-      "see a doctor",
-      "ballan",
-      "balan",
-      "qabsado",
-      "qabsan",
-      "dhakhtar arko",
-      "موعد",
-      "حجز",
-      "طبيب",
-    ],
-    answer: {
-      en: "You can request an appointment through our online appointment form. Choose your preferred date and time, and our team will contact you to confirm.",
-      so: "Waxaad ballan ka codsan kartaa foomka ballanta ee website-ka. Dooro taariikhda iyo waqtiga kugu habboon, kooxdayaduna way kula soo xiriiri doontaa si loo xaqiijiyo.",
-      ar: "يمكنك طلب موعد عبر نموذج المواعيد في الموقع. اختر التاريخ والوقت المناسبين وسيتواصل معك فريقنا للتأكيد.",
-    },
-    action: {
-      label: {
-        en: "Book an appointment",
-        so: "Qabso ballan",
-        ar: "احجز موعداً",
-      },
-      href: "/appointment",
-      kind: "primary",
-    },
-  },
-  {
-    keywords: [
-      "services",
-      "departments",
-      "what do you provide",
-      "adeeg",
-      "adeegyo",
-      "waax",
-      "waaxyaha",
-      "maxaad bixisaan",
-      "خدمات",
-      "اقسام",
-      "أقسام",
-    ],
-    answer: {
-      en: "Albirri Hospital provides maternity care, specialist consultations, pharmacy, laboratory testing, radiology, surgery, health checkups, ambulance support, and 24/7 emergency care.",
-      so: "Isbitaalka Albirri wuxuu bixiyaa daryeelka hooyada, la-talinta takhasuska, farmashiye, shaybaar, raajo, qalliin, baaritaanno caafimaad, ambalaas iyo gurmad 24/7.",
-      ar: "يقدم مستشفى البِرّي رعاية الأمومة والاستشارات التخصصية والصيدلة والمختبر والأشعة والجراحة والفحوصات الصحية والإسعاف والطوارئ على مدار الساعة.",
-    },
-    action: {
-      label: {
-        en: "Explore services",
-        so: "Eeg adeegyada",
-        ar: "استكشف الخدمات",
-      },
-      href: "/services",
-      kind: "primary",
-    },
-  },
-  {
-    keywords: [
-      "open",
-      "opening hours",
-      "working hours",
-      "24 hours",
-      "24/7",
-      "saacad",
-      "saacadaha",
-      "furantahay",
-      "furan",
-      "waqtiga",
-      "مفتوح",
-      "ساعات العمل",
-      "دوام",
-    ],
-    answer: {
-      en: "Our emergency department is open 24 hours a day, seven days a week. For the hours of a specific clinic or department, please ask our team on WhatsApp.",
-      so: "Waaxda gurmadku waxay furan tahay 24 saac maalintii, toddobada maalmood ee usbuuca. Saacadaha waax ama rug gaar ah, fadlan WhatsApp-ka ka weydii kooxdayada.",
-      ar: "قسم الطوارئ مفتوح 24 ساعة يومياً طوال أيام الأسبوع. لمعرفة ساعات عيادة أو قسم محدد، يرجى سؤال فريقنا عبر واتساب.",
-    },
-    action: {
-      label: {
-        en: "Ask on WhatsApp",
-        so: "Ku weydii WhatsApp",
-        ar: "اسأل عبر واتساب",
-      },
-      href: `https://wa.me/${WHATSAPP_NUMBER}`,
-      kind: "whatsapp",
-      external: true,
-    },
-  },
-  {
-    keywords: [
-      "where",
-      "location",
-      "address",
-      "directions",
-      "located",
-      "xagee",
-      "xaggee",
-      "goob",
-      "cinwaan",
-      "meesha",
-      "halkee",
-      "اين",
-      "أين",
-      "موقع",
-      "عنوان",
-    ],
-    answer: {
-      en: "Albirri Hospital is located at KM14 Afgoi Road, Mogadishu, Somalia. We also serve patients in Adado Town, Galgaduud Region.",
-      so: "Isbitaalka Albirri wuxuu ku yaal KM14 Wadada Afgooye, Muqdisho, Soomaaliya. Waxaan sidoo kale bukaanka ugu adeegnaa magaalada Cadaado ee gobolka Galgaduud.",
-      ar: "يقع مستشفى البِرّي في الكيلو 14 بطريق أفجوي، مقديشو، الصومال. كما نخدم المرضى في مدينة عدادو بإقليم غلغدود.",
-    },
-  },
-  {
-    keywords: [
-      "contact",
-      "phone",
-      "number",
-      "whatsapp",
-      "call",
-      "xiriir",
-      "telefoon",
-      "lambarka",
-      "wac",
-      "اتصال",
-      "هاتف",
-      "رقم",
-      "واتساب",
-    ],
-    answer: {
-      en: `You can contact Albirri Hospital on WhatsApp at +252 61 0331166. For emergencies, call ${EMERGENCY_NUMBER}.`,
-      so: `Isbitaalka Albirri waxaad WhatsApp kala xiriiri kartaa +252 61 0331166. Xaalad degdeg ah wac ${EMERGENCY_NUMBER}.`,
-      ar: `يمكنك التواصل مع مستشفى البِرّي عبر واتساب على +252 61 0331166. وللطوارئ اتصل بالرقم ${EMERGENCY_NUMBER}.`,
-    },
-    action: {
-      label: {
-        en: "Open WhatsApp",
-        so: "Fur WhatsApp",
-        ar: "افتح واتساب",
-      },
-      href: `https://wa.me/${WHATSAPP_NUMBER}`,
-      kind: "whatsapp",
-      external: true,
-    },
-  },
-  {
-    keywords: [
-      "doctor",
-      "doctors",
-      "specialist",
-      "consultant",
-      "physician",
-      "dhakhtar",
-      "dhakhaatiir",
-      "takhasus",
-      "طبيب",
-      "اطباء",
-      "أطباء",
-      "اخصائي",
-      "أخصائي",
-    ],
-    answer: {
-      en: "Our medical team includes specialists across several departments. You can view available doctors and request an appointment from the doctors page.",
-      so: "Kooxdayada caafimaadka waxaa ku jira dhakhaatiir takhasusyo kala duwan leh. Waxaad dhakhaatiirta ka arki kartaa bogga dhakhaatiirta, halkaasna ballan ayaad ka codsan kartaa.",
-      ar: "يضم فريقنا الطبي أخصائيين في عدة أقسام. يمكنك الاطلاع على الأطباء المتاحين وطلب موعد من صفحة الأطباء.",
-    },
-    action: {
-      label: {
-        en: "View doctors",
-        so: "Eeg dhakhaatiirta",
-        ar: "عرض الأطباء",
-      },
-      href: "/doctors",
-      kind: "primary",
-    },
-  },
-  {
-    keywords: [
-      "maternity",
-      "pregnant",
-      "pregnancy",
-      "delivery",
-      "mother",
-      "hooyo",
-      "uur",
-      "dhalmo",
-      "umul",
-      "امومة",
-      "أمومة",
-      "حامل",
-      "ولادة",
-    ],
-    answer: {
-      en: "Our maternity department supports mothers from prenatal care through delivery and postnatal care, with attention to the safety of both mother and baby.",
-      so: "Waaxda hooyada iyo dhallaanku waxay bixisaa daryeelka uurka, dhalmada iyo dhalmada kadib, iyadoo mudnaan la siinayo badbaadada hooyada iyo ilmaha.",
-      ar: "يقدم قسم الأمومة الرعاية قبل الولادة وأثناءها وبعدها، مع الاهتمام بسلامة الأم والطفل.",
-    },
-    action: {
-      label: {
-        en: "Maternity department",
-        so: "Waaxda hooyada",
-        ar: "قسم الأمومة",
-      },
-      href: "/departments/maternity",
-      kind: "primary",
-    },
-  },
-  {
-    keywords: [
-      "laboratory",
-      "lab",
-      "test",
-      "blood test",
-      "shaybaar",
-      "baaritaan",
-      "dhiig",
-      "مختبر",
-      "تحاليل",
-      "فحص",
-    ],
-    answer: {
-      en: "Our modern laboratory operates 24 hours and provides diagnostic testing, including biochemistry, serology, parasitology, hematology, and blood transfusion services.",
-      so: "Shaybaarkayaga casriga ah wuxuu shaqeeyaa 24 saac, wuxuuna bixiyaa baaritaanno ay ka mid yihiin biochemistry, serology, parasitology, hematology iyo dhiig-shubid.",
-      ar: "يعمل مختبرنا الحديث على مدار الساعة ويقدم فحوصات تشخيصية تشمل الكيمياء الحيوية والمناعة والطفيليات وأمراض الدم ونقل الدم.",
-    },
-    action: {
-      label: {
-        en: "Laboratory services",
-        so: "Adeegyada shaybaarka",
-        ar: "خدمات المختبر",
-      },
-      href: "/departments/laboratory",
-      kind: "primary",
-    },
-  },
-  {
-    keywords: [
-      "radiology",
-      "x-ray",
-      "xray",
-      "ultrasound",
-      "scan",
-      "raajo",
-      "sawir",
-      "اشعة",
-      "أشعة",
-      "سونار",
-    ],
-    answer: {
-      en: "Our radiology department provides digital X-rays and high-resolution ultrasound scans to support fast and accurate diagnosis.",
-      so: "Waaxda raajadu waxay bixisaa raajo dijitaal ah iyo ultrasound tayo sare leh si loo helo ogaansho degdeg ah oo sax ah.",
-      ar: "يقدم قسم الأشعة صور الأشعة السينية الرقمية وفحوصات الموجات فوق الصوتية عالية الدقة لدعم التشخيص السريع والدقيق.",
-    },
-    action: {
-      label: {
-        en: "Radiology services",
-        so: "Adeegyada raajada",
-        ar: "خدمات الأشعة",
-      },
-      href: "/departments/radiology",
-      kind: "primary",
-    },
-  },
-  {
-    keywords: [
-      "pharmacy",
-      "medicine",
-      "medication",
-      "drug",
-      "farmashiye",
-      "daawo",
-      "dawo",
-      "صيدلية",
-      "دواء",
-      "ادوية",
-      "أدوية",
-    ],
-    answer: {
-      en: "Our pharmacy provides quality medicines and professional guidance for safe and effective treatment. Please contact the hospital to confirm a specific medicine’s availability.",
-      so: "Farmashiyahayagu wuxuu bixiyaa daawooyin tayo leh iyo talo xirfadeed. Si aad u xaqiijiso in daawo gaar ah la hayo, fadlan la xiriir isbitaalka.",
-      ar: "توفر صيدليتنا أدوية عالية الجودة وإرشادات مهنية للعلاج الآمن والفعال. يرجى التواصل مع المستشفى للتأكد من توفر دواء محدد.",
-    },
-    action: {
-      label: {
-        en: "Ask pharmacy on WhatsApp",
-        so: "Farmashiyaha ku weydii WhatsApp",
-        ar: "اسأل الصيدلية عبر واتساب",
-      },
-      href: `https://wa.me/${WHATSAPP_NUMBER}`,
-      kind: "whatsapp",
-      external: true,
-    },
-  },
-  {
-    keywords: [
-      "price",
-      "cost",
-      "fee",
-      "payment",
-      "insurance",
-      "qiime",
-      "lacag",
-      "kharash",
-      "caymis",
-      "سعر",
-      "تكلفة",
-      "تأمين",
-    ],
-    answer: {
-      en: "Service prices can vary by consultation or test. Please tell our WhatsApp team which service you need so they can give you the correct current information.",
-      so: "Qiimaha adeeggu wuxuu ku xiran yahay la-talinta ama baaritaanka aad u baahan tahay. Kooxda WhatsApp u sheeg adeegga aad rabto si ay kuu siiyaan xogta saxda ah ee hadda jirta.",
-      ar: "تختلف الأسعار حسب الاستشارة أو الفحص المطلوب. أخبر فريقنا عبر واتساب بالخدمة التي تحتاجها للحصول على المعلومات الحالية الصحيحة.",
-    },
-    action: {
-      label: {
-        en: "Ask about pricing",
-        so: "Weydii qiimaha",
-        ar: "اسأل عن الأسعار",
-      },
-      href: `https://wa.me/${WHATSAPP_NUMBER}`,
-      kind: "whatsapp",
-      external: true,
-    },
-  },
-  {
-    keywords: [
-      "hello",
-      "hi",
-      "hey",
-      "good morning",
-      "good evening",
-      "salaan",
-      "asc",
-      "iska warran",
-      "subax wanaagsan",
-      "galab wanaagsan",
-      "مرحبا",
-      "السلام عليكم",
-      "صباح الخير",
-    ],
-    answer: {
-      en: "Hello! Welcome to Albirri Hospital. Ask me about appointments, services, doctors, directions, or emergency contacts.",
-      so: "Salaan! Ku soo dhowow Isbitaalka Albirri. I weydii ballamaha, adeegyada, dhakhaatiirta, goobta ama lambarrada gurmadka.",
-      ar: "مرحباً بك في مستشفى البِرّي. اسألني عن المواعيد أو الخدمات أو الأطباء أو الموقع أو أرقام الطوارئ.",
-    },
-  },
-  {
-    keywords: [
-      "thank",
-      "thanks",
-      "mahadsanid",
-      "mahadsan",
-      "شكرا",
-      "شكراً",
-    ],
-    answer: {
-      en: "You’re welcome. I’m here whenever you need help with Albirri Hospital services.",
-      so: "Adigaa mudan. Mar kasta waxaan diyaar u ahay inaan kaa caawiyo adeegyada Isbitaalka Albirri.",
-      ar: "على الرحب والسعة. أنا هنا لمساعدتك في خدمات مستشفى البِرّي متى احتجت.",
-    },
-  },
+const emergencyKeywords = [
+  "emergency",
+  "urgent",
+  "ambulance",
+  "accident",
+  "bleeding",
+  "unconscious",
+  "chest pain",
+  "gurmad",
+  "degdeg",
+  "ambalaas",
+  "shil",
+  "dhiig bax",
+  "miyir dabool",
+  "طوارئ",
+  "اسعاف",
+  "إسعاف",
+  "حادث",
+  "عاجل",
 ]
 
-function normalizeQuestion(value: string) {
-  return value
-    .toLocaleLowerCase()
-    .normalize("NFKD")
-    .replace(/[\u064b-\u065f\u0670]/g, "")
-    .replace(/[^\p{L}\p{N}\s/-]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim()
+function isEmergencyQuestion(question: string) {
+  const normalized = question.toLocaleLowerCase()
+  return emergencyKeywords.some((keyword) => normalized.includes(keyword))
 }
 
 function whatsappQuestionUrl(question: string, language: Language) {
@@ -582,48 +208,68 @@ function whatsappQuestionUrl(question: string, language: Language) {
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`
 }
 
-function findAnswer(question: string, language: Language) {
-  const normalizedQuestion = normalizeQuestion(question)
-  let bestMatch: SupportIntent | undefined
-  let bestScore = 0
-
-  for (const intent of intents) {
-    const score = intent.keywords.reduce((total, keyword) => {
-      const normalizedKeyword = normalizeQuestion(keyword)
-      if (normalizedQuestion === normalizedKeyword) return total + 10
-      if (!normalizedQuestion.includes(normalizedKeyword)) return total
-      return total + (normalizedKeyword.includes(" ") ? 4 : 2)
-    }, 0)
-
-    if (score > bestScore) {
-      bestScore = score
-      bestMatch = intent
+function renderInlineFormatting(text: string): ReactNode[] {
+  // Supports simple **bold** segments safely without dangerouslySetInnerHTML.
+  const segments = text.split(/(\*\*[^*]+\*\*)/g)
+  return segments.map((segment, index) => {
+    if (segment.startsWith("**") && segment.endsWith("**") && segment.length > 4) {
+      return (
+        <strong key={index} className="font-semibold text-slate-900">
+          {segment.slice(2, -2)}
+        </strong>
+      )
     }
+    return <Fragment key={index}>{segment}</Fragment>
+  })
+}
+
+function FormattedMessage({ content, isUser }: { content: string; isUser: boolean }) {
+  if (isUser) {
+    return <p className="whitespace-pre-wrap break-words">{content}</p>
   }
 
-  if (!bestMatch || bestScore < 2) {
-    return {
-      content: copy[language].fallback,
-      action: {
-        label: copy[language].whatsappLabel,
-        href: whatsappQuestionUrl(question, language),
-        kind: "whatsapp" as const,
-        external: true,
-      },
+  const lines = content.split(/\r?\n/)
+  const blocks: ReactNode[] = []
+  let listItems: string[] = []
+
+  const flushList = (keyPrefix: string) => {
+    if (listItems.length === 0) return
+    blocks.push(
+      <ul key={`${keyPrefix}-list`} className="mt-1.5 space-y-1 ps-4 list-disc marker:text-blue-500">
+        {listItems.map((item, idx) => (
+          <li key={idx} className="leading-5">
+            {renderInlineFormatting(item)}
+          </li>
+        ))}
+      </ul>
+    )
+    listItems = []
+  }
+
+  lines.forEach((rawLine, index) => {
+    const line = rawLine.trim()
+    if (!line) {
+      flushList(`line-${index}`)
+      return
     }
-  }
 
-  return {
-    content: bestMatch.answer[language],
-    action: bestMatch.action
-      ? {
-          label: bestMatch.action.label[language],
-          href: bestMatch.action.href,
-          kind: bestMatch.action.kind,
-          external: bestMatch.action.external,
-        }
-      : undefined,
-  }
+    const bulletMatch = line.match(/^[-*•]\s+(.+)$/)
+    if (bulletMatch) {
+      listItems.push(bulletMatch[1])
+      return
+    }
+
+    flushList(`line-${index}`)
+    blocks.push(
+      <p key={`line-${index}`} className={blocks.length > 0 ? "mt-2 leading-5" : "leading-5"}>
+        {renderInlineFormatting(line)}
+      </p>
+    )
+  })
+
+  flushList("end")
+
+  return <div className="break-words">{blocks}</div>
 }
 
 function ActionLink({ action }: { action: ChatAction }) {
@@ -672,33 +318,76 @@ function ActionLink({ action }: { action: ChatAction }) {
   )
 }
 
+function TypingIndicator({ label }: { label: string }) {
+  return (
+    <div className="flex items-end gap-2 justify-start" role="status" aria-label={label}>
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+        <Bot aria-hidden="true" className="size-3.5" />
+      </span>
+      <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-md border border-slate-200/80 bg-white px-4 py-3 shadow-sm">
+        <span className="size-2 rounded-full bg-blue-500/70 animate-bounce [animation-delay:-0.3s]" />
+        <span className="size-2 rounded-full bg-blue-500/70 animate-bounce [animation-delay:-0.15s]" />
+        <span className="size-2 rounded-full bg-blue-500/70 animate-bounce" />
+      </div>
+    </div>
+  )
+}
+
 function ChatbotPanel({ language }: { language: Language }) {
+  const currentCopy = copy[language]
   const [isOpen, setIsOpen] = useState(false)
   const [input, setInput] = useState("")
+  const [isLoading, setIsLoading] = useState(false)
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "welcome",
       role: "assistant",
-      content: copy[language].welcome,
+      content: currentCopy.welcome,
     },
   ])
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const messageSequenceRef = useRef(0)
   const panelId = useId()
   const prefersReducedMotion = useReducedMotion()
-  const currentCopy = copy[language]
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth" })
-  }, [messages, prefersReducedMotion])
+  }, [messages, isLoading, prefersReducedMotion])
 
-  function askQuestion(question: string) {
+  useEffect(() => {
+    if (isOpen) {
+      inputRef.current?.focus()
+    }
+  }, [isOpen])
+
+  function resetConversation() {
+    setMessages([
+      {
+        id: "welcome",
+        role: "assistant",
+        content: currentCopy.welcome,
+      },
+    ])
+    setInput("")
+    setIsLoading(false)
+  }
+
+  async function askQuestion(question: string) {
     const cleanQuestion = question.trim()
-    if (!cleanQuestion) return
+    if (!cleanQuestion || isLoading) return
 
-    const answer = findAnswer(cleanQuestion, language)
     messageSequenceRef.current += 1
     const messageId = messageSequenceRef.current.toString()
+
+    // Exclude the initial static welcome message and error messages from AI history.
+    const historyPayload = messages
+      .filter((msg) => msg.id !== "welcome" && !msg.isError)
+      .slice(-10)
+      .map((msg) => ({
+        role: msg.role,
+        content: msg.content,
+      }))
 
     setMessages((current) => [
       ...current,
@@ -707,19 +396,86 @@ function ChatbotPanel({ language }: { language: Language }) {
         role: "user",
         content: cleanQuestion,
       },
-      {
-        id: `${messageId}-assistant`,
-        role: "assistant",
-        content: answer.content,
-        action: answer.action,
-      },
     ])
     setInput("")
+    setIsLoading(true)
+
+    try {
+      const response = await api.post<{
+        success: boolean
+        data?: { reply?: string; action?: ChatAction }
+        error?: string
+      }>("/assistant/chat", {
+        message: cleanQuestion,
+        language,
+        history: historyPayload,
+      })
+
+      const replyText = response.data?.data?.reply?.trim()
+      const action = response.data?.data?.action
+
+      if (!replyText) {
+        throw new Error("Empty assistant reply")
+      }
+
+      setMessages((current) => [
+        ...current,
+        {
+          id: `${messageId}-assistant`,
+          role: "assistant",
+          content: replyText,
+          action,
+        },
+      ])
+    } catch (error: unknown) {
+      let errorMessage = currentCopy.fallbackError
+      if (axios.isAxiosError(error)) {
+        const apiError = error.response?.data?.error
+        if (typeof apiError === "string" && apiError.trim()) {
+          errorMessage = apiError.trim()
+        }
+      }
+
+      if (isEmergencyQuestion(cleanQuestion)) {
+        setMessages((current) => [
+          ...current,
+          {
+            id: `${messageId}-assistant`,
+            role: "assistant",
+            content: currentCopy.emergencyFallback,
+            action: {
+              label: currentCopy.emergencyLabel,
+              href: `tel:${EMERGENCY_NUMBER}`,
+              kind: "emergency",
+            },
+            isError: true,
+          },
+        ])
+      } else {
+        setMessages((current) => [
+          ...current,
+          {
+            id: `${messageId}-assistant`,
+            role: "assistant",
+            content: errorMessage,
+            action: {
+              label: currentCopy.whatsappLabel,
+              href: whatsappQuestionUrl(cleanQuestion, language),
+              kind: "whatsapp",
+              external: true,
+            },
+            isError: true,
+          },
+        ])
+      }
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    askQuestion(input)
+    void askQuestion(input)
   }
 
   return (
@@ -759,6 +515,17 @@ function ChatbotPanel({ language }: { language: Language }) {
                   </div>
                   <p className="mt-0.5 text-xs text-blue-100">{currentCopy.status}</p>
                 </div>
+                {messages.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={resetConversation}
+                    aria-label={currentCopy.resetLabel}
+                    title={currentCopy.resetLabel}
+                    className="flex size-8 items-center justify-center rounded-full text-white/80 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                  >
+                    <RotateCcw aria-hidden="true" className="size-4" />
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
@@ -786,19 +553,21 @@ function ChatbotPanel({ language }: { language: Language }) {
                     </span>
                   ) : null}
                   <div
-                    className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-5 shadow-sm ${
+                    className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-[13px] shadow-sm ${
                       message.role === "user"
                         ? "rounded-br-md bg-[#1e40af] text-white"
                         : "rounded-bl-md border border-slate-200/80 bg-white text-slate-700"
                     }`}
                   >
-                    <p>{message.content}</p>
+                    <FormattedMessage content={message.content} isUser={message.role === "user"} />
                     {message.action ? <ActionLink action={message.action} /> : null}
                   </div>
                 </div>
               ))}
 
-              {messages.length === 1 ? (
+              {isLoading ? <TypingIndicator label={currentCopy.thinking} /> : null}
+
+              {messages.length === 1 && !isLoading ? (
                 <div className="pt-1">
                   <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
                     {currentCopy.prompt}
@@ -808,7 +577,7 @@ function ChatbotPanel({ language }: { language: Language }) {
                       <button
                         key={question.label.en}
                         type="button"
-                        onClick={() => askQuestion(question.query[language])}
+                        onClick={() => void askQuestion(question.query[language])}
                         className="rounded-full border border-blue-100 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 shadow-sm transition-all hover:-translate-y-0.5 hover:border-blue-200 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
                       >
                         {question.label[language]}
@@ -826,17 +595,19 @@ function ChatbotPanel({ language }: { language: Language }) {
                   {currentCopy.placeholder}
                 </label>
                 <input
+                  ref={inputRef}
                   id={`${panelId}-input`}
                   value={input}
                   onChange={(event) => setInput(event.target.value)}
                   placeholder={currentCopy.placeholder}
+                  disabled={isLoading}
                   autoComplete="off"
-                  maxLength={500}
-                  className="h-11 min-w-0 flex-1 rounded-full border border-slate-200 bg-slate-50 px-4 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-100"
+                  maxLength={1000}
+                  className="h-11 min-w-0 flex-1 rounded-full border border-slate-200 bg-slate-50 px-4 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:opacity-70"
                 />
                 <button
                   type="submit"
-                  disabled={!input.trim()}
+                  disabled={!input.trim() || isLoading}
                   aria-label={currentCopy.send}
                   className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#1e40af] text-white shadow-md shadow-blue-900/20 transition-all hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200 disabled:cursor-not-allowed disabled:opacity-40"
                 >

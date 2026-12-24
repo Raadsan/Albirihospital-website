@@ -7,6 +7,7 @@ import blogRoutes from "./blogRoutes.js";
 import uploadRoutes from "./uploadRoutes.js";
 import contactRoutes from "./contactRoutes.js";
 import leadershipRoutes from "./leadershipRoutes.js";
+import assistantRoutes from "./assistantRoutes.js";
 
 const apiRouter = Router();
 
@@ -19,5 +20,6 @@ apiRouter.use("/blogs", blogRoutes);
 apiRouter.use("/upload", uploadRoutes);
 apiRouter.use("/contact", contactRoutes);
 apiRouter.use("/leadership", leadershipRoutes);
+apiRouter.use("/assistant", assistantRoutes);
 
 export default apiRouter;
